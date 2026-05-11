@@ -1,0 +1,45 @@
+# Terraform state files
+*.tfstate
+*.tfstate.*
+
+# Terraform plan files
+*.tfplan
+*.plan
+
+# Terraform variable files containing secrets
+*.tfvars
+*.tfvars.json
+
+# Crash logs
+crash.log
+crash.*.log
+
+# Terraform override files
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Terraform lock file (depends on team preference)
+# Keep this if you want consistent provider versions
+# .terraform.lock.hcl
+
+# Terraform working directory
+.terraform/
+
+# Sensitive env files
+.env
+
+# VS Code
+.vscode/
+
+# Mac
+.DS_Store
+
+# Python cache (since your app uses Flask)
+__pycache__/
+*.pyc
+
+# Virtual env
+venv/
+.venv/

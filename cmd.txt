@@ -1,0 +1,17 @@
+az provider register --namespace Microsoft.App
+az provider register --namespace Microsoft.OperationalInsights
+az provider register --namespace Microsoft.Insights
+
+
+az vmss update-instances \
+  --resource-group rg-NorthEurope \
+  --name frontend-vmss \
+  --instance-ids "*"
+  
+
+az vmss run-command invoke \
+  --resource-group <rg-name> \
+  --name backend-vmss \
+  --instance-id 0 \
+  --command-id RunShellScript \
+  --scripts @scripts/backend-init.sh
