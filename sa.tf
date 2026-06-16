@@ -1,5 +1,11 @@
+resource "random_string" "storage_suffix" {
+  length  = 16
+  upper   = false
+  special = false
+}
+
 resource "azurerm_storage_account" "scripts" {
-  name                     = "storageaccountt36123"
+  name                     = "scripts${random_string.storage_suffix.result}"
   resource_group_name      = azurerm_resource_group.example.name
   location                 = azurerm_resource_group.example.location
   account_tier             = "Standard"

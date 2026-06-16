@@ -1,0 +1,133 @@
+trigger: none
+pr: none
+
+parameters:
+  - name: terraformAction
+    displayName: Terraform action
+    type: string
+    default: apply
+    values:
+      - apply
+      - destroy
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "0"
+  workingDirectory: "$(Build.SourcesDirectory)"
+  tfStateResourceGroup: "rg-final-tfstate-west-01"
+  tfStateStorageAccount: "tfstatefinalproj6204"
+  tfStateContainer: "tfstate"
+  tfStateKey: "final-tf-proj.tfstate"
+  tfStateLocation: "westeurope"
+
+steps:
+  - checkout: self
+
+  - bash: |
+      set -euo pipefail
+
+      if ! command -v terraform >/dev/null 2>&1; then
+        terraform_version="1.9.8"
+        curl -fsSLo /tmp/terraform.zip "https://releases.hashicorp.com/terraform/${terraform_version}/terraform_${terraform_version}_linux_amd64.zip"
+        unzip -o /tmp/terraform.zip -d /tmp
+        sudo install /tmp/terraform /usr/local/bin/terraform
+      fi
+
+      terraform version
+      az version
+    displayName: Install Terraform CLI
+
+  - bash: |
+      set -euo pipefail
+
+      az login --service-principal \
+        --username "$ARM_CLIENT_ID" \
+        --password "$ARM_CLIENT_SECRET" \
+        --tenant "$ARM_TENANT_ID" \
+        --output none
+
+      az account set --subscription "$ARM_SUBSCRIPTION_ID"
+
+      az group create \
+        --name "$(tfStateResourceGroup)" \
+        --location "$(tfStateLocation)" \
+        --output none
+
+      if ! az storage account show \
+        --name "$(tfStateStorageAccount)" \
+        --resource-group "$(tfStateResourceGroup)" \
+        >/dev/null 2>&1; then
+        az storage account create \
+          --name "$(tfStateStorageAccount)" \
+          --resource-group "$(tfStateResourceGroup)" \
+          --location "$(tfStateLocation)" \
+          --sku Standard_LRS \
+          --kind StorageV2 \
+          --min-tls-version TLS1_2 \
+          --allow-blob-public-access false \
+          --output none
+      fi
+
+      account_key="$(az storage account keys list \
+        --resource-group "$(tfStateResourceGroup)" \
+        --account-name "$(tfStateStorageAccount)" \
+        --query '[0].value' \
+        -o tsv)"
+
+      az storage container create \
+        --name "$(tfStateContainer)" \
+        --account-name "$(tfStateStorageAccount)" \
+        --account-key "$account_key" \
+        --output none
+
+      terraform -chdir="$(workingDirectory)" init -input=false -reconfigure \
+        -backend-config="resource_group_name=$(tfStateResourceGroup)" \
+        -backend-config="storage_account_name=$(tfStateStorageAccount)" \
+        -backend-config="container_name=$(tfStateContainer)" \
+        -backend-config="key=$(tfStateKey)" \
+        -backend-config="access_key=$account_key"
+    displayName: Login and init remote state
+    env:
+      ARM_CLIENT_ID: $(ARM_CLIENT_ID)
+      ARM_CLIENT_SECRET: $(ARM_CLIENT_SECRET)
+      ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+      ARM_TENANT_ID: $(ARM_TENANT_ID)
+
+  - bash: |
+      set -euo pipefail
+      terraform -chdir="$(workingDirectory)" validate
+    displayName: Validate Terraform
+    env:
+      ARM_CLIENT_ID: $(ARM_CLIENT_ID)
+      ARM_CLIENT_SECRET: $(ARM_CLIENT_SECRET)
+      ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+      ARM_TENANT_ID: $(ARM_TENANT_ID)
+      TF_VAR_gemini_api_key: $(GEMINI_API_KEY)
+
+  - bash: |
+      set -euo pipefail
+      terraform -chdir="$(workingDirectory)" plan -input=false -out=tfplan
+      terraform -chdir="$(workingDirectory)" apply -input=false -auto-approve tfplan
+    displayName: Terraform apply
+    condition: eq('${{ parameters.terraformAction }}', 'apply')
+    env:
+      ARM_CLIENT_ID: $(ARM_CLIENT_ID)
+      ARM_CLIENT_SECRET: $(ARM_CLIENT_SECRET)
+      ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+      ARM_TENANT_ID: $(ARM_TENANT_ID)
+      TF_VAR_gemini_api_key: $(GEMINI_API_KEY)
+
+  - bash: |
+      set -euo pipefail
+      terraform -chdir="$(workingDirectory)" destroy -input=false -auto-approve
+    displayName: Terraform destroy
+    condition: eq('${{ parameters.terraformAction }}', 'destroy')
+    env:
+      ARM_CLIENT_ID: $(ARM_CLIENT_ID)
+      ARM_CLIENT_SECRET: $(ARM_CLIENT_SECRET)
+      ARM_SUBSCRIPTION_ID: $(ARM_SUBSCRIPTION_ID)
+      ARM_TENANT_ID: $(ARM_TENANT_ID)
+      TF_VAR_gemini_api_key: $(GEMINI_API_KEY)

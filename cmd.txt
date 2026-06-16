@@ -1,3 +1,13 @@
+az ad sp create-for-rbac \
+  --name "spn-aed-devops" \
+  --skip-assignment
+
+az role assignment create \
+  --assignee <appId> \
+  --role "Contributor" \
+  --scope /subscriptions/<subscription-id>
+
+  
 az provider register --namespace Microsoft.App
 az provider register --namespace Microsoft.OperationalInsights
 az provider register --namespace Microsoft.Insights

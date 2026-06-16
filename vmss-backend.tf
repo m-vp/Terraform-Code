@@ -2,7 +2,7 @@ resource "azurerm_linux_virtual_machine_scale_set" "backend-vmss" {
   name                = "backend-vmss"
   resource_group_name = azurerm_resource_group.example.name
   location            = azurerm_resource_group.example.location
-  sku                 = "Standard_B4als_v2"
+  sku                 = "Standard_B2ls_v2"
   instances           = 1
 
   admin_username = "adminuser"
@@ -54,6 +54,6 @@ resource "azurerm_virtual_machine_scale_set_extension" "vmss_script2" {
   type_handler_version = "2.1"
 
   protected_settings = jsonencode({
-    script = base64encode(file("script2.sh"))
+    script = base64encode(replace(file("${path.module}/script2.sh"), "__GEMINI_API_KEY__", var.gemini_api_key))
   })
 }
